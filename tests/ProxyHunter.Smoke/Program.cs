@@ -79,6 +79,21 @@ try
     catch (ArgumentException) { }
     try { await catalog.SaveRemoteSourceAsync(new(Guid.NewGuid(), "https://source.example/list.txt", ProxyProtocol.Socks5)); throw new Exception("Duplicate source accepted."); }
     catch (Microsoft.Data.Sqlite.SqliteException) { }
+    var firstAttempt = new DateTimeOffset(2026, 1, 1, 10, 0, 0, TimeSpan.Zero);
+    await catalog.RecordRemoteResultAsync(remoteEntry.Id, firstAttempt, 3, 2, null);
+    var firstResult = await reopened.ReadRemoteResultAsync(remoteEntry.Id);
+    if (firstResult is null || firstResult.LastSuccessAt != firstAttempt || firstResult.ValidCount != 3 || firstResult.InsertedCount != 2) throw new Exception("Source success tracking failed.");
+    var secondAttempt = firstAttempt.AddMinutes(1);
+    await catalog.RecordRemoteResultAsync(remoteEntry.Id, secondAttempt, null, null, "network");
+    var failure = await reopened.ReadRemoteResultAsync(remoteEntry.Id);
+    if (failure is null || failure.LastAttemptAt != secondAttempt || failure.LastSuccessAt != firstAttempt || failure.ValidCount != 3 || failure.ErrorCode != "network") throw new Exception("Source failure tracking failed.");
+    try { await catalog.RecordRemoteResultAsync(remoteEntry.Id, secondAttempt, 1, 2, null); throw new Exception("Invalid result accepted."); }
+    catch (ArgumentException) { }
+    try { await catalog.RecordRemoteResultAsync(remoteEntry.Id, secondAttempt, null, null, "secret"); throw new Exception("Unrecognized error accepted."); }
+    catch (ArgumentException) { }
+    await catalog.SaveRemoteSourceAsync(remoteEntry with { Protocol = ProxyProtocol.Http });
+    var changedResult = await reopened.ReadRemoteResultAsync(remoteEntry.Id);
+    if (changedResult is null || changedResult.LastAttemptAt is not null || changedResult.LastSuccessAt is not null || changedResult.ErrorCode is not null) throw new Exception("Changing source retained stale statistics.");
     await catalog.DeleteRemoteSourceAsync(remoteEntry.Id);
     if ((await reopened.ReadRemoteSourcesAsync()).Count != 0) throw new Exception("Remote source deletion failed.");
     var v2Path = Path.Combine(testDirectory, "v2.db");
@@ -95,6 +110,20 @@ try
     if ((await v2Catalog.ReadPageAsync(0, 10)).Single().Endpoint != a || Directory.GetFiles(testDirectory, "v2.db.pre-v3-*.bak").Length != 1)
         throw new Exception("v2 migration or backup failed.");
     Console.WriteLine("PASS: remote source CRUD, duplicate/query rejection, v2 migration and backup");
+    var v3Path = Path.Combine(testDirectory, "v3.db");
+    var v3Catalog = new ProxyHunter.Infrastructure.EndpointCatalog(v3Path);
+    await v3Catalog.InitializeAsync();
+    await v3Catalog.SaveRemoteSourceAsync(remoteEntry);
+    await using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={v3Path};Pooling=False"))
+    {
+        await db.OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "ALTER TABLE remote_sources DROP COLUMN last_attempt_at; ALTER TABLE remote_sources DROP COLUMN last_success_at; ALTER TABLE remote_sources DROP COLUMN valid_count; ALTER TABLE remote_sources DROP COLUMN inserted_count; ALTER TABLE remote_sources DROP COLUMN error_code; PRAGMA user_version=3;";
+        await cmd.ExecuteNonQueryAsync();
+    }
+    await v3Catalog.InitializeAsync();
+    if ((await v3Catalog.ReadRemoteSourcesAsync()).Count != 1 || Directory.GetFiles(testDirectory, "v3.db.pre-v4-*.bak").Length != 1) throw new Exception("v3 migration or backup failed.");
+    Console.WriteLine("PASS: source result tracking, v3 migration and backup");
     var big = new ProxyHunter.Infrastructure.EndpointCatalog(Path.Combine(testDirectory, "large.db"));
     await big.InitializeAsync();
     var count = await big.UpsertAsync(Enumerable.Range(0, 100_000).Select(i => new Endpoint(ProxyProtocol.Http, $"host-{i}.example", 8080)));

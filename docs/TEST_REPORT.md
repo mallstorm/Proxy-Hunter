@@ -25,3 +25,7 @@ Release build PASS with zero warnings/errors. Local loopback TCP/TLS: successful
 ## Persistent remote sources — Linux x64
 
 Locked restore and Release build PASS, 0 warnings/errors. Smoke PASS for remote source insert/read/update/delete, duplicate rejection, refusal of URLs with queries, migration from v2 and creation of a backup. Existing catalog and controlled TLS checks also pass. Windows UI and real external DNS NOT RUN.
+
+## Source result tracking — Linux x64
+
+Release build PASS, 0 warnings/errors. Smoke PASS: success/failure result persistence, retention of last success after failure, count and error validation, stale result clearing on source modification, migration from v3 and backup. Existing catalog and local TLS smoke tests pass. Windows UI, interruption between import and statistics write, and scanner integration NOT RUN.

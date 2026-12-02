@@ -52,17 +52,31 @@ public partial class MainWindow : Window
     private async void RemoteImport_Click(object sender, RoutedEventArgs e)
     {
         if (_catalog is null) return;
+        var url = RemoteUrl.Text;
+        var hint = (ProxyProtocol)ProtocolHint.SelectedIndex;
+        var selected = RemoteSources.SelectedItem as RemoteSource;
+        var tracked = selected is not null && selected.Url == url && selected.Protocol == hint ? selected.Id : (Guid?)null;
+        var attemptedAt = DateTimeOffset.UtcNow;
         RemoteImportButton.IsEnabled = false; ImportButton.IsEnabled = false; AddSourceButton.IsEnabled = false;
         try
         {
             using var source = new RemoteTextSource();
-            var result = await source.FetchAsync(RemoteUrl.Text, (ProxyProtocol)ProtocolHint.SelectedIndex);
+            var result = await source.FetchAsync(url, hint);
             var (inserted, existing) = await Task.Run(() => _catalog.UpsertAsync(result.Entries));
+            if (tracked is { } id) await Task.Run(() => _catalog.RecordRemoteResultAsync(id, attemptedAt, result.Entries.Count, inserted, null));
             await ShowPageAsync(0);
             Status.Text = $"Добавлено: {inserted}; уже в каталоге: {existing}; дубликатов: {result.Duplicates}; пропущено: {result.Invalid}. Адреса не проверены.";
         }
         catch (Exception ex) when (ex is HttpRequestException or ArgumentException or IOException or InvalidDataException or DecoderFallbackException or TaskCanceledException or SqliteException)
-        { MessageBox.Show(this, ex.Message, "Ошибка загрузки", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        {
+            if (tracked is { } id)
+            {
+                var code = ex switch { TaskCanceledException => "timeout", SqliteException => "storage", HttpRequestException => "network", _ => "invalid-data" };
+                try { await Task.Run(() => _catalog.RecordRemoteResultAsync(id, attemptedAt, null, null, code)); }
+                catch (SqliteException) { Status.Text = "Не удалось сохранить состояние источника."; }
+            }
+            MessageBox.Show(this, ex.Message, "Ошибка загрузки", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
         finally { RemoteImportButton.IsEnabled = true; ImportButton.IsEnabled = true; AddSourceButton.IsEnabled = true; }
     }
     private async Task ReloadRemoteSourcesAsync()
@@ -71,13 +85,22 @@ public partial class MainWindow : Window
         RemoteSources.ItemsSource = await Task.Run(() => _catalog.ReadRemoteSourcesAsync());
         RemoteSources.SelectedIndex = -1;
     }
-    private void RemoteSources_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    private async void RemoteSources_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (RemoteSources.SelectedItem is RemoteSource source)
         {
             RemoteUrl.Text = source.Url;
             ProtocolHint.SelectedIndex = (int)source.Protocol;
             DeleteRemoteButton.IsEnabled = true;
+            if (_catalog is null) return;
+            try
+            {
+                var result = await Task.Run(() => _catalog.ReadRemoteResultAsync(source.Id));
+                if (RemoteSources.SelectedItem is not RemoteSource current || current.Id != source.Id || result is null) return;
+                Status.Text = result.LastAttemptAt is null ? "Источник ещё не загружался." :
+                    $"Последняя попытка: {result.LastAttemptAt.Value.ToLocalTime():g}; успех: {result.LastSuccessAt?.ToLocalTime().ToString("g") ?? "нет"}; валидных: {result.ValidCount?.ToString() ?? "—"}; ошибка: {result.ErrorCode ?? "нет"}.";
+            }
+            catch (SqliteException) { Status.Text = "Не удалось прочитать состояние источника."; }
         }
         else DeleteRemoteButton.IsEnabled = false;
     }
