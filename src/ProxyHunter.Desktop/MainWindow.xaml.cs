@@ -2,26 +2,65 @@ using System.IO;
 using System.Windows;
 using Microsoft.Win32;
 using ProxyHunter.Core;
+using ProxyHunter.Infrastructure;
+using Microsoft.Data.Sqlite;
 
 namespace ProxyHunter.Desktop;
 public partial class MainWindow : Window
 {
     private const int MaxFileBytes = 4 * 1024 * 1024;
     private const int MaxEntries = 20000;
+    private const int PageSize = 200;
+    private EndpointCatalog? _catalog;
+    private long _lastId;
     public MainWindow() => InitializeComponent();
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Mallstorm", "ProxyHunter");
+            Directory.CreateDirectory(path);
+            _catalog = new EndpointCatalog(Path.Combine(path, "catalog.db"));
+            await Task.Run(() => _catalog.InitializeAsync());
+            ImportButton.IsEnabled = true; FirstButton.IsEnabled = true;
+            await ShowPageAsync(0);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException or InvalidOperationException)
+        { Status.Text = "Каталог недоступен: " + ex.Message; }
+    }
     private async void Import_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*" };
-        if (dialog.ShowDialog() != true) return;
+        if (dialog.ShowDialog() != true || _catalog is null) return;
+        ImportButton.IsEnabled = false; FirstButton.IsEnabled = false; NextButton.IsEnabled = false;
         try
         {
             var hint = (ProxyProtocol)ProtocolHint.SelectedIndex;
             var (items, invalid, duplicates) = await Task.Run(() => ReadFile(dialog.FileName, hint));
-            Entries.ItemsSource = items;
-            Status.Text = $"Импортировано: {items.Count}; пропущено: {invalid}; дубликатов: {duplicates}. Адреса не проверены и не сохранены.";
+            var (inserted, existing) = await Task.Run(() => _catalog.UpsertAsync(items));
+            await ShowPageAsync(0);
+            Status.Text = $"Добавлено: {inserted}; уже в каталоге: {existing}; дубликатов в файле: {duplicates}; пропущено: {invalid}. Адреса не проверены.";
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or SqliteException)
         { MessageBox.Show(this, ex.Message, "Ошибка импорта", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        finally { ImportButton.IsEnabled = true; FirstButton.IsEnabled = true; }
+    }
+    private async void First_Click(object sender, RoutedEventArgs e) => await ShowPageAsync(0);
+    private async void Next_Click(object sender, RoutedEventArgs e) => await ShowPageAsync(_lastId);
+    private async Task ShowPageAsync(long after)
+    {
+        if (_catalog is null) return;
+        FirstButton.IsEnabled = false; NextButton.IsEnabled = false;
+        try
+        {
+            var page = await Task.Run(() => _catalog.ReadPageAsync(after, PageSize));
+            Entries.ItemsSource = page;
+            if (page.Count > 0) _lastId = page[^1].Id;
+            NextButton.IsEnabled = page.Count == PageSize;
+            Status.Text = $"На странице: {page.Count}. Адреса не проверены.";
+        }
+        catch (SqliteException ex) { Status.Text = "Ошибка чтения каталога: " + ex.Message; }
+        finally { FirstButton.IsEnabled = true; }
     }
     private static (List<Endpoint>, int, int) ReadFile(string path, ProxyProtocol hint)
     {

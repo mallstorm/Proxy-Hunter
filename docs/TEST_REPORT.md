@@ -5,3 +5,7 @@ Environment: Linux x64, .NET SDK 10.0.404. Parser smoke executable: 12 cases pas
 Commands: `dotnet run --project tests/ProxyHunter.Smoke -c Release`; `dotnet build ProxyHunter.sln -c Release`. Build and packaging outcomes should be updated after execution.
 
 Actual results: Release solution build PASS, 0 warnings and 0 errors; parser smoke PASS, 12/12 cases; framework-dependent win-x64 publish PASS on Linux. Cross-compilation does not demonstrate that the EXE runs on Windows. No self-contained build or installer. Generated EXE and ZIP are unsigned.
+
+## Catalog update — Linux x64
+
+.NET SDK 10.0.404: locked restore PASS; Release build PASS (0 warnings, 0 errors); smoke PASS (12 parser cases plus catalog initialization repeated twice, deduplication, keyset pagination, reopen persistence, transaction rollback, cancellation, and insertion/pagination of 100,000 synthetic records). This is a functional catalog check, not a Windows performance or UI benchmark. Windows tests, network protocol tests and full acceptance remain NOT RUN. Previous 0.1.0 ZIP predates catalog changes and is not a build of the current code.
