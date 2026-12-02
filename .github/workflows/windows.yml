@@ -27,3 +27,22 @@ jobs:
             artifacts/SHA256SUMS.txt
             artifacts/BUILD-REPORT.md
           if-no-files-found: error
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/proxy-hunter-v1' && contains(github.event.head_commit.message, '[preview-release]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ProxyHunter-preview-win-x64
+          path: release-assets
+      - name: Publish unsigned development preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          gh release create "v0.2.0-preview-$RUN_ID" release-assets/* --target "$RELEASE_SHA" --prerelease --title "Proxy Hunter 0.2.0 development preview" --notes-file docs/RELEASE_NOTES_0.2.0.md
