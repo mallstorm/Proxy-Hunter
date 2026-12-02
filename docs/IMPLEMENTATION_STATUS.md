@@ -5,7 +5,7 @@ Repository was empty (GitHub confirmed), with no base SHA. This is 0.1.0 develop
 | Acceptance | Status | Current situation / next step |
 |---|---|---|
 | A01 | BLOCKED | Partial source builds in Release on Linux; no CI or full application. |
-| A02 | FAIL | TXT import and basic SQLite persistence exist; no source manager or scanner. |
+| A02 | FAIL | TXT import and SQLite persistence exist; a local TXT source list can be saved and manually refreshed. No network sources or scanner. |
 | A03 | FAIL | URI syntax only; implement protocol handshakes and controlled integration fixtures. |
 | A04–A05 | FAIL | No validation or target manager. |
 | A06–A07 | FAIL | No history, rating, geolocation or source registry. |
@@ -28,3 +28,9 @@ The project-wide instructions were installed as `AGENTS.md` and the previously s
 Branch: `feature/proxy-hunter-v1`; base SHA: `e2179aa20bc08cf2147e9257fdcecd49b1259328`. Added SQLite v1 schema, transactional insertion and deduplication, WAL, keyset pagination and UI integration with 200-row pages. Import remains bounded to 4 MiB and 20,000 unique entries per file. SQLite initialization and import run off the UI thread. Dependencies are pinned with NuGet lock files; SQLitePCLRaw native library is pinned to 3.53.3 to address the vulnerability reported for 2.1.11.
 
 Linux: `dotnet restore ProxyHunter.sln --locked-mode`, `dotnet build ProxyHunter.sln -c Release --no-restore`, and `dotnet run --project tests/ProxyHunter.Smoke -c Release --no-build` passed; 12 parser cases plus catalog tests including 100,000-row pagination. No Windows UI/runtime tests or Windows resource measurements were performed. This is not yet the complete catalog required by the specification: single-profile ownership, migration backups, metadata, history, search, filtering and higher-volume streamed ingestion remain. No scanner, network validation, gateway or system proxy integration exists. Next: add catalog schema/ownership and source manager, followed by controlled protocol fixtures and the bounded scanner.
+
+## Local source registry update
+
+Branch `feature/proxy-hunter-v1`, base `7cc61701b288ead57c1fc1284402b450c77bd5f6`, version 0.1.0. Added local TXT source persistence and manual refresh/removal in WPF; removal does not delete source files or imported endpoints. Schema v2 adds the local_sources table; an existing v1 database is backed up using the SQLite backup API before transactional migration. Maximum 1,000 saved sources; no automatic refresh or network requests. The storage API supports editing and enabled state but UI does not yet expose those controls. Remote registries, network source policy, statistics, quarantine, backoff and endpoint-source associations remain unimplemented. Backups accumulate and currently require manual management.
+
+Linux x64 / .NET SDK 10.0.404: locked restore, Release build (0 warnings/errors), and smoke tests PASS, including v1 migration, backup version, source create/update/delete, parser and 100,000-row catalog test. Windows execution and performance NOT RUN. Next: implement safe remote source loading with redirect and DNS protections, source bookkeeping and bounded ingestion, followed by controlled protocol fixtures and scanner. No runnable release is claimed.

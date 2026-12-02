@@ -9,3 +9,7 @@ Actual results: Release solution build PASS, 0 warnings and 0 errors; parser smo
 ## Catalog update — Linux x64
 
 .NET SDK 10.0.404: locked restore PASS; Release build PASS (0 warnings, 0 errors); smoke PASS (12 parser cases plus catalog initialization repeated twice, deduplication, keyset pagination, reopen persistence, transaction rollback, cancellation, and insertion/pagination of 100,000 synthetic records). This is a functional catalog check, not a Windows performance or UI benchmark. Windows tests, network protocol tests and full acceptance remain NOT RUN. Previous 0.1.0 ZIP predates catalog changes and is not a build of the current code.
+
+## Local source registry — Linux x64
+
+Locked restore and Release build PASS (0 warnings/errors). Smoke PASS: local source create/read/update/delete, migration of a v1 catalog retaining its endpoint, and pre-migration SQLite backup with v1 schema. Existing parser and 100,000-row catalog checks also passed. No Windows WPF runtime or remote/network source tests were performed.

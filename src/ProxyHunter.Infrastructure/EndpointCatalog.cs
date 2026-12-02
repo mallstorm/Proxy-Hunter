@@ -8,12 +8,14 @@ public sealed class EndpointCatalog
 {
     private readonly string _connectionString;
     private readonly SemaphoreSlim _writer = new(1, 1);
-    private const int SchemaVersion = 1;
+    private const int SchemaVersion = 2;
+    private readonly string _databasePath;
 
     public EndpointCatalog(string databasePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
-        _connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false, DefaultTimeout = 10 }.ToString();
+        _databasePath = Path.GetFullPath(databasePath);
+        _connectionString = new SqliteConnectionStringBuilder { DataSource = _databasePath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false, DefaultTimeout = 10 }.ToString();
     }
 
     private async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)
@@ -61,6 +63,33 @@ public sealed class EndpointCatalog
                 await create.ExecuteNonQueryAsync(cancellationToken);
                 await tx.CommitAsync(cancellationToken);
             }
+            if (current <= 1)
+            {
+                // Back up existing v1 catalogs via SQLite's consistent online backup API.
+                // New databases have no user data to preserve yet.
+                if (current == 1)
+                {
+                    var backupPath = _databasePath + ".pre-v2-" + Guid.NewGuid().ToString("N") + ".bak";
+                    await using var backup = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = backupPath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString());
+                    await backup.OpenAsync(cancellationToken);
+                    db.BackupDatabase(backup);
+                }
+                await using var tx = db.BeginTransaction();
+                await using var migration = db.CreateCommand();
+                migration.Transaction = tx;
+                migration.CommandText = """
+                    CREATE TABLE local_sources (
+                        id TEXT PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        path TEXT NOT NULL,
+                        protocol INTEGER NOT NULL,
+                        enabled INTEGER NOT NULL CHECK(enabled IN (0,1))
+                    );
+                    PRAGMA user_version=2;
+                    """;
+                await migration.ExecuteNonQueryAsync(cancellationToken);
+                await tx.CommitAsync(cancellationToken);
+            }
             await using var wal = db.CreateCommand();
             wal.CommandText = "PRAGMA journal_mode=WAL";
             await wal.ExecuteScalarAsync(cancellationToken);
@@ -101,6 +130,60 @@ public sealed class EndpointCatalog
         finally { _writer.Release(); }
     }
 
+    public async Task SaveSourceAsync(LocalSource source, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (source.Id == Guid.Empty || string.IsNullOrWhiteSpace(source.Name) || source.Name.Length > 200 ||
+            string.IsNullOrWhiteSpace(source.Path) || source.Path.Length > 4096 || !Path.IsPathFullyQualified(source.Path) ||
+            !Enum.IsDefined(source.Protocol)) throw new ArgumentException("Invalid local source.", nameof(source));
+        await _writer.WaitAsync(cancellationToken);
+        try
+        {
+            await using var db = await OpenAsync(cancellationToken);
+            await using var command = db.CreateCommand();
+            command.CommandText = """
+                INSERT INTO local_sources(id,name,path,protocol,enabled)
+                SELECT $id,$name,$path,$protocol,$enabled WHERE EXISTS(SELECT 1 FROM local_sources WHERE id=$id) OR (SELECT COUNT(*) FROM local_sources) < 1000
+                ON CONFLICT(id) DO UPDATE SET name=excluded.name,path=excluded.path,protocol=excluded.protocol,enabled=excluded.enabled
+                """;
+            command.Parameters.AddWithValue("$id", source.Id.ToString("D"));
+            command.Parameters.AddWithValue("$name", source.Name.Trim());
+            command.Parameters.AddWithValue("$path", source.Path);
+            command.Parameters.AddWithValue("$protocol", (int)source.Protocol);
+            command.Parameters.AddWithValue("$enabled", source.Enabled ? 1 : 0);
+            if (await command.ExecuteNonQueryAsync(cancellationToken) == 0)
+                throw new InvalidOperationException("The local source limit of 1000 has been reached.");
+        }
+        finally { _writer.Release(); }
+    }
+
+    public async Task<IReadOnlyList<LocalSource>> ReadSourcesAsync(CancellationToken cancellationToken = default)
+    {
+        await using var db = await OpenAsync(cancellationToken);
+        await using var command = db.CreateCommand();
+        command.CommandText = "SELECT id,name,path,protocol,enabled FROM local_sources ORDER BY name,id LIMIT 1001";
+        var sources = new List<LocalSource>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            sources.Add(new LocalSource(Guid.Parse(reader.GetString(0)), reader.GetString(1), reader.GetString(2), (ProxyProtocol)reader.GetInt32(3), reader.GetInt32(4) != 0));
+        if (sources.Count > 1000) throw new InvalidOperationException("Too many sources to display.");
+        return sources;
+    }
+
+    public async Task DeleteSourceAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await _writer.WaitAsync(cancellationToken);
+        try
+        {
+            await using var db = await OpenAsync(cancellationToken);
+            await using var command = db.CreateCommand();
+            command.CommandText = "DELETE FROM local_sources WHERE id=$id";
+            command.Parameters.AddWithValue("$id", id.ToString("D"));
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+        finally { _writer.Release(); }
+    }
+
     public async Task<IReadOnlyList<CatalogEntry>> ReadPageAsync(long afterId, int limit, CancellationToken cancellationToken = default)
     {
         if (afterId < 0 || limit is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(limit));
@@ -121,3 +204,5 @@ public sealed record CatalogEntry(long Id, Endpoint Endpoint)
     public ProxyProtocol Protocol => Endpoint.Protocol;
     public string Address => Endpoint.Address;
 }
+
+public sealed record LocalSource(Guid Id, string Name, string Path, ProxyProtocol Protocol, bool Enabled);

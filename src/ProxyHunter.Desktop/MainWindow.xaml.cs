@@ -22,7 +22,8 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(path);
             _catalog = new EndpointCatalog(Path.Combine(path, "catalog.db"));
             await Task.Run(() => _catalog.InitializeAsync());
-            ImportButton.IsEnabled = true; FirstButton.IsEnabled = true;
+            ImportButton.IsEnabled = true; FirstButton.IsEnabled = true; AddSourceButton.IsEnabled = true;
+            await ReloadSourcesAsync();
             await ShowPageAsync(0);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException or InvalidOperationException)
@@ -44,6 +45,59 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or SqliteException)
         { MessageBox.Show(this, ex.Message, "Ошибка импорта", MessageBoxButton.OK, MessageBoxImage.Warning); }
         finally { ImportButton.IsEnabled = true; FirstButton.IsEnabled = true; }
+    }
+    private async Task ReloadSourcesAsync()
+    {
+        if (_catalog is null) return;
+        Sources.ItemsSource = await Task.Run(() => _catalog.ReadSourcesAsync());
+        Sources.SelectedIndex = Sources.Items.Count > 0 ? 0 : -1;
+    }
+    private void Sources_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        RefreshSourceButton.IsEnabled = Sources.SelectedItem is LocalSource;
+        DeleteSourceButton.IsEnabled = Sources.SelectedItem is LocalSource;
+    }
+    private async void AddSource_Click(object sender, RoutedEventArgs e)
+    {
+        if (_catalog is null) return;
+        var dialog = new OpenFileDialog { Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*" };
+        if (dialog.ShowDialog() != true) return;
+        var source = new LocalSource(Guid.NewGuid(), Path.GetFileName(dialog.FileName), dialog.FileName, (ProxyProtocol)ProtocolHint.SelectedIndex, true);
+        try
+        {
+            await Task.Run(() => _catalog.SaveSourceAsync(source));
+            await ReloadSourcesAsync();
+            Sources.SelectedItem = Sources.Items.Cast<LocalSource>().FirstOrDefault(x => x.Id == source.Id);
+            Status.Text = "Источник добавлен. Нажмите «Обновить» для импорта.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException or ArgumentException or InvalidOperationException)
+        { MessageBox.Show(this, ex.Message, "Ошибка источника", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+    private async void RefreshSource_Click(object sender, RoutedEventArgs e)
+    {
+        if (_catalog is null || Sources.SelectedItem is not LocalSource source) return;
+        RefreshSourceButton.IsEnabled = false; AddSourceButton.IsEnabled = false; DeleteSourceButton.IsEnabled = false; ImportButton.IsEnabled = false;
+        try
+        {
+            var (items, invalid, duplicates) = await Task.Run(() => ReadFile(source.Path, source.Protocol));
+            var (inserted, existing) = await Task.Run(() => _catalog.UpsertAsync(items));
+            await ShowPageAsync(0);
+            Status.Text = $"Источник: {source.Name}. Добавлено: {inserted}; уже в каталоге: {existing}; дубликатов: {duplicates}; пропущено: {invalid}. Адреса не проверены.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or SqliteException)
+        { MessageBox.Show(this, ex.Message, "Ошибка источника", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        finally { AddSourceButton.IsEnabled = true; ImportButton.IsEnabled = true; RefreshSourceButton.IsEnabled = Sources.SelectedItem is LocalSource; DeleteSourceButton.IsEnabled = Sources.SelectedItem is LocalSource; }
+    }
+    private async void DeleteSource_Click(object sender, RoutedEventArgs e)
+    {
+        if (_catalog is null || Sources.SelectedItem is not LocalSource source) return;
+        try
+        {
+            await Task.Run(() => _catalog.DeleteSourceAsync(source.Id));
+            await ReloadSourcesAsync();
+            Status.Text = "Источник удалён из списка; файл и импортированные адреса сохранены.";
+        }
+        catch (SqliteException ex) { MessageBox.Show(this, ex.Message, "Ошибка источника", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
     private async void First_Click(object sender, RoutedEventArgs e) => await ShowPageAsync(0);
     private async void Next_Click(object sender, RoutedEventArgs e) => await ShowPageAsync(_lastId);

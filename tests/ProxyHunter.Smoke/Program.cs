@@ -42,6 +42,34 @@ try
     using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
     try { await catalog.UpsertAsync([a], cancelled.Token); throw new Exception("Cancellation ignored."); }
     catch (OperationCanceledException) { }
+    var source = new ProxyHunter.Infrastructure.LocalSource(Guid.NewGuid(), "Fixture", Path.Combine(testDirectory, "source.txt"), ProxyProtocol.Socks5, true);
+    await catalog.SaveSourceAsync(source);
+    if ((await reopened.ReadSourcesAsync()).Single() != source) throw new Exception("Source persistence failed.");
+    await catalog.SaveSourceAsync(source with { Name = "Updated", Enabled = false });
+    var updated = (await reopened.ReadSourcesAsync()).Single();
+    if (updated.Name != "Updated" || updated.Enabled) throw new Exception("Source update failed.");
+    await catalog.DeleteSourceAsync(source.Id);
+    if ((await reopened.ReadSourcesAsync()).Count != 0) throw new Exception("Source deletion failed.");
+    var legacyPath = Path.Combine(testDirectory, "v1.db");
+    await using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={legacyPath};Pooling=False"))
+    {
+        await db.OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "CREATE TABLE endpoints(id INTEGER PRIMARY KEY, canonical_id TEXT NOT NULL UNIQUE, protocol INTEGER NOT NULL, host TEXT NOT NULL, port INTEGER NOT NULL, discovered_at TEXT NOT NULL, last_seen_at TEXT NOT NULL); INSERT INTO endpoints VALUES(1,'http://legacy.example:80',0,'legacy.example',80,'old','old'); PRAGMA user_version=1;";
+        await cmd.ExecuteNonQueryAsync();
+    }
+    var migrated = new ProxyHunter.Infrastructure.EndpointCatalog(legacyPath);
+    await migrated.InitializeAsync();
+    if ((await migrated.ReadPageAsync(0, 10)).Single().Endpoint.Host != "legacy.example") throw new Exception("Migration lost data.");
+    var backups = Directory.GetFiles(testDirectory, "v1.db.pre-v2-*.bak");
+    if (backups.Length != 1) throw new Exception("Migration backup missing.");
+    await using (var backup = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={backups[0]};Mode=ReadOnly;Pooling=False"))
+    {
+        await backup.OpenAsync();
+        await using var cmd = backup.CreateCommand(); cmd.CommandText = "PRAGMA user_version";
+        if (Convert.ToInt32(await cmd.ExecuteScalarAsync()) != 1) throw new Exception("Backup version mismatch.");
+    }
+    Console.WriteLine("PASS: local source CRUD, v1 migration, pre-migration backup");
     var big = new ProxyHunter.Infrastructure.EndpointCatalog(Path.Combine(testDirectory, "large.db"));
     await big.InitializeAsync();
     var count = await big.UpsertAsync(Enumerable.Range(0, 100_000).Select(i => new Endpoint(ProxyProtocol.Http, $"host-{i}.example", 8080)));

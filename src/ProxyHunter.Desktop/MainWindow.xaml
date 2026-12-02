@@ -7,6 +7,13 @@
       <Button x:Name="FirstButton" Content="Первая страница" Margin="14,0,0,0" Padding="8,4" Click="First_Click" IsEnabled="False"/>
       <Button x:Name="NextButton" Content="Следующая" Margin="6,0,0,0" Padding="8,4" Click="Next_Click" IsEnabled="False"/>
     </StackPanel>
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+      <TextBlock Text="Локальный источник:" VerticalAlignment="Center" />
+      <ComboBox x:Name="Sources" Width="280" Margin="8,0" DisplayMemberPath="Name" SelectionChanged="Sources_SelectionChanged" />
+      <Button x:Name="AddSourceButton" Content="Добавить TXT" Click="AddSource_Click" IsEnabled="False" Padding="8,4" />
+      <Button x:Name="RefreshSourceButton" Content="Обновить" Click="RefreshSource_Click" IsEnabled="False" Padding="8,4" Margin="6,0,0,0" />
+      <Button x:Name="DeleteSourceButton" Content="Удалить из списка" Click="DeleteSource_Click" IsEnabled="False" Padding="8,4" Margin="6,0,0,0" />
+    </StackPanel>
     <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="0,8,0,0" Text="Открытие каталога…" />
     <DataGrid x:Name="Entries" IsReadOnly="True" AutoGenerateColumns="False" EnableRowVirtualization="True" EnableColumnVirtualization="True" CanUserAddRows="False"><DataGrid.Columns><DataGridTextColumn Header="Протокол" Binding="{Binding Protocol}"/><DataGridTextColumn Header="Адрес" Binding="{Binding Address}" Width="*"/></DataGrid.Columns></DataGrid>
   </DockPanel>
