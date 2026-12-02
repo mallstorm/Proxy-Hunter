@@ -17,3 +17,7 @@ Locked restore and Release build PASS (0 warnings/errors). Smoke PASS: local sou
 ## One-shot HTTPS TXT import — Linux x64
 
 Release build PASS, 0 warnings/errors. Smoke tests PASS: 15 IPv4/IPv6 address-policy cases, four rejected URL shapes, fixture HTTP responses for TXT parsing/deduplication, redirect, oversize and invalid body. Fixture responses use an injected handler and do not verify actual DNS, TCP or TLS. Live HTTPS, DNS rebinding, redirects across real connections, cancellation during body transfer, Windows WPF and performance are NOT RUN.
+
+## Controlled TLS fixture — Linux x64
+
+Release build PASS with zero warnings/errors. Local loopback TCP/TLS: successful TXT download, wrong hostname rejection, untrusted certificate rejection and body-read cancellation PASS. Mixed public/private address list rejected before socket creation. Tests explicitly inject loopback and a test-only trust root; production policy and trust remain unchanged. No real external DNS or public HTTPS endpoint was tested. Windows tests NOT RUN.

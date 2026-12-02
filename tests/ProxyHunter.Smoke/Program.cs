@@ -128,6 +128,8 @@ using (var source = new ProxyHunter.Infrastructure.RemoteTextSource(new FixtureH
 }
 Console.WriteLine("PASS: remote TXT parsing, redirect rejection, size and empty-list checks (fixture handler)");
 
+await RemoteTlsTests.RunAsync();
+
 sealed class FixtureHandler(Func<System.Net.Http.HttpResponseMessage> response) : System.Net.Http.HttpMessageHandler
 {
     protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken)

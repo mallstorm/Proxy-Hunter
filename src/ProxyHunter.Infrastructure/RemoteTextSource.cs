@@ -30,15 +30,22 @@ public sealed class RemoteTextSource : IDisposable
         // Resolve once, reject mixed public/private IPv4 answers, then connect to the checked
         // address directly; SocketsHttpHandler still authenticates TLS against the URL hostname.
         var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, cancellationToken);
+        return await ConnectResolvedAsync(addresses, context.DnsEndPoint.Port, IsPublicIPv4, cancellationToken);
+    }
+
+    // Policy is injected only for isolated integration tests; the production entry point above
+    // always supplies IsPublicIPv4 and the port resolved from the HTTPS URL.
+    internal static async ValueTask<Stream> ConnectResolvedAsync(IPAddress[] addresses, int port, Func<IPAddress, bool> allowed, CancellationToken cancellationToken)
+    {
         var v4 = addresses.Where(a => a.AddressFamily == AddressFamily.InterNetwork).Distinct().ToArray();
-        if (v4.Length == 0 || v4.Any(a => !IsPublicIPv4(a))) throw new HttpRequestException("DNS result is not an allowed public IPv4 address.");
+        if (v4.Length == 0 || v4.Any(a => !allowed(a))) throw new HttpRequestException("DNS result is not an allowed public IPv4 address.");
         Exception? last = null;
         foreach (var address in v4)
         {
             var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
             try
             {
-                await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), cancellationToken);
+                await socket.ConnectAsync(new IPEndPoint(address, port), cancellationToken);
                 return new NetworkStream(socket, ownsSocket: true);
             }
             catch (SocketException ex) { last = ex; socket.Dispose(); }
