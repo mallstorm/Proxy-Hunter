@@ -70,6 +70,31 @@ try
         if (Convert.ToInt32(await cmd.ExecuteScalarAsync()) != 1) throw new Exception("Backup version mismatch.");
     }
     Console.WriteLine("PASS: local source CRUD, v1 migration, pre-migration backup");
+    var remoteEntry = new ProxyHunter.Infrastructure.RemoteSource(Guid.NewGuid(), "https://source.example/list.txt", ProxyProtocol.Http);
+    await catalog.SaveRemoteSourceAsync(remoteEntry);
+    if ((await reopened.ReadRemoteSourcesAsync()).Single() != remoteEntry) throw new Exception("Remote source persistence failed.");
+    await catalog.SaveRemoteSourceAsync(remoteEntry with { Protocol = ProxyProtocol.Socks5 });
+    if ((await reopened.ReadRemoteSourcesAsync()).Single().Protocol != ProxyProtocol.Socks5) throw new Exception("Remote source update failed.");
+    try { await catalog.SaveRemoteSourceAsync(new(Guid.NewGuid(), "https://source.example/list?token=secret", ProxyProtocol.Http)); throw new Exception("Secret-bearing query accepted."); }
+    catch (ArgumentException) { }
+    try { await catalog.SaveRemoteSourceAsync(new(Guid.NewGuid(), "https://source.example/list.txt", ProxyProtocol.Socks5)); throw new Exception("Duplicate source accepted."); }
+    catch (Microsoft.Data.Sqlite.SqliteException) { }
+    await catalog.DeleteRemoteSourceAsync(remoteEntry.Id);
+    if ((await reopened.ReadRemoteSourcesAsync()).Count != 0) throw new Exception("Remote source deletion failed.");
+    var v2Path = Path.Combine(testDirectory, "v2.db");
+    var v2Catalog = new ProxyHunter.Infrastructure.EndpointCatalog(v2Path);
+    await v2Catalog.InitializeAsync();
+    await v2Catalog.UpsertAsync([a]);
+    await using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={v2Path};Pooling=False"))
+    {
+        await db.OpenAsync();
+        await using var cmd = db.CreateCommand(); cmd.CommandText = "DROP TABLE remote_sources; PRAGMA user_version=2;";
+        await cmd.ExecuteNonQueryAsync();
+    }
+    await v2Catalog.InitializeAsync();
+    if ((await v2Catalog.ReadPageAsync(0, 10)).Single().Endpoint != a || Directory.GetFiles(testDirectory, "v2.db.pre-v3-*.bak").Length != 1)
+        throw new Exception("v2 migration or backup failed.");
+    Console.WriteLine("PASS: remote source CRUD, duplicate/query rejection, v2 migration and backup");
     var big = new ProxyHunter.Infrastructure.EndpointCatalog(Path.Combine(testDirectory, "large.db"));
     await big.InitializeAsync();
     var count = await big.UpsertAsync(Enumerable.Range(0, 100_000).Select(i => new Endpoint(ProxyProtocol.Http, $"host-{i}.example", 8080)));

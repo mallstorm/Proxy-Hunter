@@ -8,7 +8,7 @@ public sealed class EndpointCatalog
 {
     private readonly string _connectionString;
     private readonly SemaphoreSlim _writer = new(1, 1);
-    private const int SchemaVersion = 2;
+    private const int SchemaVersion = 3;
     private readonly string _databasePath;
 
     public EndpointCatalog(string databasePath)
@@ -86,6 +86,30 @@ public sealed class EndpointCatalog
                         enabled INTEGER NOT NULL CHECK(enabled IN (0,1))
                     );
                     PRAGMA user_version=2;
+                    """;
+                await migration.ExecuteNonQueryAsync(cancellationToken);
+                await tx.CommitAsync(cancellationToken);
+            }
+            if (current <= 2)
+            {
+                if (current != 0)
+                {
+                    var backupPath = _databasePath + ".pre-v3-" + Guid.NewGuid().ToString("N") + ".bak";
+                    await using var backup = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = backupPath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString());
+                    await backup.OpenAsync(cancellationToken);
+                    db.BackupDatabase(backup);
+                }
+                await using var tx = db.BeginTransaction();
+                await using var migration = db.CreateCommand();
+                migration.Transaction = tx;
+                migration.CommandText = """
+                    CREATE TABLE remote_sources (
+                      id TEXT PRIMARY KEY,
+                      url TEXT NOT NULL,
+                      protocol INTEGER NOT NULL,
+                      UNIQUE(url, protocol)
+                    );
+                    PRAGMA user_version=3;
                     """;
                 await migration.ExecuteNonQueryAsync(cancellationToken);
                 await tx.CommitAsync(cancellationToken);
@@ -184,6 +208,59 @@ public sealed class EndpointCatalog
         finally { _writer.Release(); }
     }
 
+    public async Task SaveRemoteSourceAsync(RemoteSource source, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (source.Id == Guid.Empty || !Enum.IsDefined(source.Protocol) ||
+            !RemoteTextSource.TryValidateUrl(source.Url, allowQuery: false, out var uri))
+            throw new ArgumentException("Saved sources require an HTTPS URL without credentials, query or fragment.", nameof(source));
+        await _writer.WaitAsync(cancellationToken);
+        try
+        {
+            await using var db = await OpenAsync(cancellationToken);
+            await using var command = db.CreateCommand();
+            command.CommandText = """
+                INSERT INTO remote_sources(id,url,protocol)
+                SELECT $id,$url,$protocol WHERE EXISTS(SELECT 1 FROM remote_sources WHERE id=$id)
+                    OR (SELECT COUNT(*) FROM remote_sources) < 1000
+                ON CONFLICT(id) DO UPDATE SET url=excluded.url,protocol=excluded.protocol
+                """;
+            command.Parameters.AddWithValue("$id", source.Id.ToString("D"));
+            command.Parameters.AddWithValue("$url", uri!.AbsoluteUri);
+            command.Parameters.AddWithValue("$protocol", (int)source.Protocol);
+            if (await command.ExecuteNonQueryAsync(cancellationToken) == 0)
+                throw new InvalidOperationException("The remote source limit of 1000 has been reached.");
+        }
+        finally { _writer.Release(); }
+    }
+
+    public async Task<IReadOnlyList<RemoteSource>> ReadRemoteSourcesAsync(CancellationToken cancellationToken = default)
+    {
+        await using var db = await OpenAsync(cancellationToken);
+        await using var command = db.CreateCommand();
+        command.CommandText = "SELECT id,url,protocol FROM remote_sources ORDER BY url,protocol LIMIT 1001";
+        var sources = new List<RemoteSource>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            sources.Add(new RemoteSource(Guid.Parse(reader.GetString(0)), reader.GetString(1), (ProxyProtocol)reader.GetInt32(2)));
+        if (sources.Count > 1000) throw new InvalidOperationException("Too many remote sources to display.");
+        return sources;
+    }
+
+    public async Task DeleteRemoteSourceAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await _writer.WaitAsync(cancellationToken);
+        try
+        {
+            await using var db = await OpenAsync(cancellationToken);
+            await using var command = db.CreateCommand();
+            command.CommandText = "DELETE FROM remote_sources WHERE id=$id";
+            command.Parameters.AddWithValue("$id", id.ToString("D"));
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+        finally { _writer.Release(); }
+    }
+
     public async Task<IReadOnlyList<CatalogEntry>> ReadPageAsync(long afterId, int limit, CancellationToken cancellationToken = default)
     {
         if (afterId < 0 || limit is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(limit));
@@ -206,3 +283,5 @@ public sealed record CatalogEntry(long Id, Endpoint Endpoint)
 }
 
 public sealed record LocalSource(Guid Id, string Name, string Path, ProxyProtocol Protocol, bool Enabled);
+
+public sealed record RemoteSource(Guid Id, string Url, ProxyProtocol Protocol);

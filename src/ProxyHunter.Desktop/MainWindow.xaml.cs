@@ -24,8 +24,9 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(path);
             _catalog = new EndpointCatalog(Path.Combine(path, "catalog.db"));
             await Task.Run(() => _catalog.InitializeAsync());
-            ImportButton.IsEnabled = true; FirstButton.IsEnabled = true; AddSourceButton.IsEnabled = true; RemoteImportButton.IsEnabled = true;
+            ImportButton.IsEnabled = true; FirstButton.IsEnabled = true; AddSourceButton.IsEnabled = true; RemoteImportButton.IsEnabled = true; SaveRemoteButton.IsEnabled = true;
             await ReloadSourcesAsync();
+            await ReloadRemoteSourcesAsync();
             await ShowPageAsync(0);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException or InvalidOperationException)
@@ -63,6 +64,47 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is HttpRequestException or ArgumentException or IOException or InvalidDataException or DecoderFallbackException or TaskCanceledException or SqliteException)
         { MessageBox.Show(this, ex.Message, "Ошибка загрузки", MessageBoxButton.OK, MessageBoxImage.Warning); }
         finally { RemoteImportButton.IsEnabled = true; ImportButton.IsEnabled = true; AddSourceButton.IsEnabled = true; }
+    }
+    private async Task ReloadRemoteSourcesAsync()
+    {
+        if (_catalog is null) return;
+        RemoteSources.ItemsSource = await Task.Run(() => _catalog.ReadRemoteSourcesAsync());
+        RemoteSources.SelectedIndex = -1;
+    }
+    private void RemoteSources_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (RemoteSources.SelectedItem is RemoteSource source)
+        {
+            RemoteUrl.Text = source.Url;
+            ProtocolHint.SelectedIndex = (int)source.Protocol;
+            DeleteRemoteButton.IsEnabled = true;
+        }
+        else DeleteRemoteButton.IsEnabled = false;
+    }
+    private async void SaveRemote_Click(object sender, RoutedEventArgs e)
+    {
+        if (_catalog is null) return;
+        try
+        {
+            var source = new RemoteSource(Guid.NewGuid(), RemoteUrl.Text, (ProxyProtocol)ProtocolHint.SelectedIndex);
+            await Task.Run(() => _catalog.SaveRemoteSourceAsync(source));
+            await ReloadRemoteSourcesAsync();
+            RemoteSources.SelectedItem = RemoteSources.Items.Cast<RemoteSource>().FirstOrDefault(x => x.Id == source.Id);
+            Status.Text = "Сетевой источник сохранён. Для загрузки нажмите «Загрузить».";
+        }
+        catch (Exception ex) when (ex is SqliteException or ArgumentException or InvalidOperationException)
+        { MessageBox.Show(this, ex.Message, "Ошибка источника", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+    private async void DeleteRemote_Click(object sender, RoutedEventArgs e)
+    {
+        if (_catalog is null || RemoteSources.SelectedItem is not RemoteSource source) return;
+        try
+        {
+            await Task.Run(() => _catalog.DeleteRemoteSourceAsync(source.Id));
+            await ReloadRemoteSourcesAsync();
+            Status.Text = "Источник удалён из списка; импортированные адреса сохранены.";
+        }
+        catch (SqliteException ex) { MessageBox.Show(this, ex.Message, "Ошибка источника", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
     private async Task ReloadSourcesAsync()
     {

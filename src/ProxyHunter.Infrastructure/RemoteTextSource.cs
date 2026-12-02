@@ -68,10 +68,20 @@ public sealed class RemoteTextSource : IDisposable
         return true;
     }
 
+    public static bool TryValidateUrl(string? address, bool allowQuery, out Uri? uri)
+    {
+        uri = null;
+        if (string.IsNullOrWhiteSpace(address) || address.Length > 2048 || address.Any(char.IsControl) ||
+            !Uri.TryCreate(address, UriKind.Absolute, out var parsed) || parsed.Scheme != Uri.UriSchemeHttps ||
+            !string.IsNullOrEmpty(parsed.UserInfo) || !string.IsNullOrEmpty(parsed.Fragment) || parsed.Port != 443 ||
+            (!allowQuery && !string.IsNullOrEmpty(parsed.Query))) return false;
+        uri = parsed;
+        return true;
+    }
+
     public async Task<RemoteImport> FetchAsync(string address, ProxyProtocol hint, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(address) || address.Length > 2048 || !Uri.TryCreate(address, UriKind.Absolute, out var uri) ||
-            uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Fragment) || uri.Port != 443 || !Enum.IsDefined(hint))
+        if (!TryValidateUrl(address, allowQuery: true, out var uri) || !Enum.IsDefined(hint))
             throw new ArgumentException("Only HTTPS URLs on port 443 without credentials or fragments are supported.", nameof(address));
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(30));

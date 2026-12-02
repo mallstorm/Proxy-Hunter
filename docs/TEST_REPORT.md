@@ -21,3 +21,7 @@ Release build PASS, 0 warnings/errors. Smoke tests PASS: 15 IPv4/IPv6 address-po
 ## Controlled TLS fixture — Linux x64
 
 Release build PASS with zero warnings/errors. Local loopback TCP/TLS: successful TXT download, wrong hostname rejection, untrusted certificate rejection and body-read cancellation PASS. Mixed public/private address list rejected before socket creation. Tests explicitly inject loopback and a test-only trust root; production policy and trust remain unchanged. No real external DNS or public HTTPS endpoint was tested. Windows tests NOT RUN.
+
+## Persistent remote sources — Linux x64
+
+Locked restore and Release build PASS, 0 warnings/errors. Smoke PASS for remote source insert/read/update/delete, duplicate rejection, refusal of URLs with queries, migration from v2 and creation of a backup. Existing catalog and controlled TLS checks also pass. Windows UI and real external DNS NOT RUN.
