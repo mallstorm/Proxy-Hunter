@@ -50,11 +50,17 @@
       "proxyhunter.core": {
         "type": "Project"
       },
+      "proxyhunter.engine": {
+        "type": "Project",
+        "dependencies": {
+          "ProxyHunter.Core": "[0.2.0, )"
+        }
+      },
       "proxyhunter.infrastructure": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Data.Sqlite": "[10.0.0, )",
-          "ProxyHunter.Core": "[1.0.0, )",
+          "ProxyHunter.Core": "[0.2.0, )",
           "SQLitePCLRaw.lib.e_sqlite3": "[3.53.3, )"
         }
       }

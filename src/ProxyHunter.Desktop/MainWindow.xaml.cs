@@ -1,4 +1,5 @@
 using System.IO;
+using ProxyHunter.Engine;
 using System.Net.Http;
 using System.Text;
 using System.Windows;
@@ -31,6 +32,22 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException or InvalidOperationException)
         { Status.Text = "Каталог недоступен: " + ex.Message; }
+    }
+    private async void CheckSelected_Click(object sender, RoutedEventArgs e)
+    {
+        if (Entries.SelectedItem is not CatalogEntry entry) { Status.Text = "Выберите адрес в каталоге."; return; }
+        if (!Uri.TryCreate(TargetUrl.Text, UriKind.Absolute, out var url)) { Status.Text = "Укажите Test Target."; return; }
+        CheckButton.IsEnabled = false;
+        try
+        {
+            var target = new TestTarget(url, TargetBody.Text);
+            var checker = new ProxyChecker();
+            if (!await checker.IsTargetHealthyAsync(target)) { Status.Text = "Test Target недоступен или ответ отличается; результат Inconclusive."; return; }
+            var result = await checker.CheckAsync(entry.Endpoint, [target]);
+            Status.Text = $"{entry.Address}: {result.Status}; {result.LatencyMs:F0} мс; рейтинг: {result.Score}; анонимность: {result.Anonymity}.";
+        }
+        catch (ArgumentException ex) { Status.Text = ex.Message; }
+        finally { CheckButton.IsEnabled = true; }
     }
     private async void Import_Click(object sender, RoutedEventArgs e)
     {

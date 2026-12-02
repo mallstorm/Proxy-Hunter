@@ -195,6 +195,7 @@ try
 finally { Directory.Delete(leasePath, true); }
 Console.WriteLine("PASS: profile lease exclusion and release");
 await RemoteTlsTests.RunAsync();
+await ScannerTests.RunAsync();
 
 sealed class FixtureHandler(Func<System.Net.Http.HttpResponseMessage> response) : System.Net.Http.HttpMessageHandler
 {

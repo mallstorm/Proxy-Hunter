@@ -50,6 +50,12 @@
       "proxyhunter.core": {
         "type": "Project"
       },
+      "proxyhunter.engine": {
+        "type": "Project",
+        "dependencies": {
+          "ProxyHunter.Core": "[0.2.0, )"
+        }
+      },
       "proxyhunter.infrastructure": {
         "type": "Project",
         "dependencies": {

@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><EnableWindowsTargeting>true</EnableWindowsTargeting><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
-  <ItemGroup><ProjectReference Include="../ProxyHunter.Core/ProxyHunter.Core.csproj" /><ProjectReference Include="../ProxyHunter.Infrastructure/ProxyHunter.Infrastructure.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../ProxyHunter.Core/ProxyHunter.Core.csproj" /><ProjectReference Include="../ProxyHunter.Infrastructure/ProxyHunter.Infrastructure.csproj" /><ProjectReference Include="../ProxyHunter.Engine/ProxyHunter.Engine.csproj"/></ItemGroup>
 </Project>

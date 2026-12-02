@@ -13,3 +13,5 @@ dotnet run --project src/ProxyHunter.Desktop -c Release
 Select a protocol hint for bare `host:port` entries; URI schemes override it. See [implementation status](docs/IMPLEMENTATION_STATUS.md) for blockers and missing features. Do not use this prototype to manage system proxy settings; it contains no such functionality.
 
 Windows development preview: https://github.com/mallstorm/Proxy-Hunter/releases/tag/v0.2.0-preview-46965560584
+
+Current branch additionally contains an initial selected-endpoint checker: enter an authorized HTTP/HTTPS Test Target and its exact expected body, select a catalog row, and check it. Direct baseline must match before the proxied request runs. Results are displayed but are not yet saved; full scan scheduling, gateway and Windows proxy are still absent. The published preview above predates this checker.

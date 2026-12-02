@@ -33,3 +33,7 @@ Release build PASS, 0 warnings/errors. Smoke PASS: success/failure result persis
 ## Preview packaging pass
 
 Linux Release build: PASS, 0 warnings/errors. Existing smoke checks plus profile lease exclusion/release: PASS. win-x64 FDD and SCD cross-publish: PASS. Windows CI and package results must be read from the linked workflow. No physical Windows UI or resource measurements have been performed.
+
+Initial protocol engine: Linux Release build/smoke PASS; real loopback HTTP forward and SOCKS4/4a/5 handshakes, expected HTTP body, wrong-body 200 rejection, no-healthy-target Inconclusive, 1,000 candidate bounded pipeline and sink-failure cancellation. Fixtures implement controlled proxy protocol responses; they do not prove interoperability with arbitrary public services. CONNECT/TLS-to-proxy/auth/HTTPS-through-proxy, Windows UI and scanner persistence NOT RUN. Host limit and endpoint deadline changes require final rerun/CI.
+
+Final locked restore, Release build (0 warnings/errors), and complete smoke executable including host limit/deadline changes: PASS on Linux. Windows CI is triggered on push; result must be checked separately.

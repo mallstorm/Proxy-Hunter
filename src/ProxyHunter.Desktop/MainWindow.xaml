@@ -25,6 +25,12 @@
       <Button x:Name="DeleteRemoteButton" DockPanel.Dock="Right" Content="Удалить" Click="DeleteRemote_Click" IsEnabled="False" Padding="8,4" Margin="8,0,0,0"/>
       <ComboBox x:Name="RemoteSources" DisplayMemberPath="Url" SelectionChanged="RemoteSources_SelectionChanged" />
     </DockPanel>
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+      <TextBlock Text="Test Target:" VerticalAlignment="Center"/>
+      <TextBox x:Name="TargetUrl" Width="230" Margin="8,0" ToolTip="Разрешённый вами HTTP/HTTPS endpoint"/>
+      <TextBox x:Name="TargetBody" Width="150" ToolTip="Точное ожидаемое тело ответа"/>
+      <Button x:Name="CheckButton" Content="Проверить выбранный" Click="CheckSelected_Click" Margin="8,0"/>
+    </StackPanel>
     <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="0,8,0,0" Text="Открытие каталога…" />
     <DataGrid x:Name="Entries" IsReadOnly="True" AutoGenerateColumns="False" EnableRowVirtualization="True" EnableColumnVirtualization="True" CanUserAddRows="False"><DataGrid.Columns><DataGridTextColumn Header="Протокол" Binding="{Binding Protocol}"/><DataGridTextColumn Header="Адрес" Binding="{Binding Address}" Width="*"/></DataGrid.Columns></DataGrid>
   </DockPanel>
