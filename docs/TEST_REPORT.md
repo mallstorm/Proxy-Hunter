@@ -29,3 +29,7 @@ Locked restore and Release build PASS, 0 warnings/errors. Smoke PASS for remote 
 ## Source result tracking — Linux x64
 
 Release build PASS, 0 warnings/errors. Smoke PASS: success/failure result persistence, retention of last success after failure, count and error validation, stale result clearing on source modification, migration from v3 and backup. Existing catalog and local TLS smoke tests pass. Windows UI, interruption between import and statistics write, and scanner integration NOT RUN.
+
+## Preview packaging pass
+
+Linux Release build: PASS, 0 warnings/errors. Existing smoke checks plus profile lease exclusion/release: PASS. win-x64 FDD and SCD cross-publish: PASS. Windows CI and package results must be read from the linked workflow. No physical Windows UI or resource measurements have been performed.
