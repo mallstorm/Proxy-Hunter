@@ -20,7 +20,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Mallstorm", "ProxyHunter");
+            var path = App.ProfileDirectory;
             Directory.CreateDirectory(path);
             _catalog = new EndpointCatalog(Path.Combine(path, "catalog.db"));
             await Task.Run(() => _catalog.InitializeAsync());

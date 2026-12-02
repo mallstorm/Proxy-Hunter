@@ -182,6 +182,18 @@ using (var source = new ProxyHunter.Infrastructure.RemoteTextSource(new FixtureH
 }
 Console.WriteLine("PASS: remote TXT parsing, redirect rejection, size and empty-list checks (fixture handler)");
 
+var leasePath = Path.Combine(Path.GetTempPath(), "proxy-hunter-lease-" + Guid.NewGuid().ToString("N"));
+try
+{
+    using (var lease = new ProxyHunter.Infrastructure.ProfileLease(leasePath))
+    {
+        try { using var second = new ProxyHunter.Infrastructure.ProfileLease(leasePath); throw new Exception("Duplicate profile ownership allowed."); }
+        catch (IOException) { }
+    }
+    using var reopenedLease = new ProxyHunter.Infrastructure.ProfileLease(leasePath);
+}
+finally { Directory.Delete(leasePath, true); }
+Console.WriteLine("PASS: profile lease exclusion and release");
 await RemoteTlsTests.RunAsync();
 
 sealed class FixtureHandler(Func<System.Net.Http.HttpResponseMessage> response) : System.Net.Http.HttpMessageHandler
