@@ -85,3 +85,51 @@ try
     Console.WriteLine("PASS: SQLite initialization, deduplication, pagination, persistence, rollback, cancellation and 100,000-row catalog");
 }
 finally { Directory.Delete(testDirectory, true); }
+
+var addressCases = new (string Address, bool Allowed)[] {
+    ("8.8.8.8", true), ("1.1.1.1", true), ("127.0.0.1", false), ("10.1.2.3", false),
+    ("172.16.0.1", false), ("192.168.1.1", false), ("169.254.169.254", false),
+    ("100.64.0.1", false), ("192.0.2.1", false), ("198.18.0.1", false),
+    ("198.51.100.1", false), ("203.0.113.1", false), ("224.0.0.1", false),
+    ("::1", false), ("::ffff:127.0.0.1", false)
+};
+foreach (var test in addressCases)
+    if (ProxyHunter.Infrastructure.RemoteTextSource.IsPublicIPv4(System.Net.IPAddress.Parse(test.Address)) != test.Allowed)
+        throw new Exception($"Address policy failed: {test.Address}");
+using (var remote = new ProxyHunter.Infrastructure.RemoteTextSource())
+{
+    foreach (var url in new[] { "http://example.com/a", "https://user:password@example.com/a", "https://example.com:444/a", "https://example.com/#fragment" })
+    {
+        try { await remote.FetchAsync(url, ProxyProtocol.Http); throw new Exception("Unsafe URL accepted."); }
+        catch (ArgumentException) { }
+    }
+}
+Console.WriteLine("PASS: public IPv4 policy and HTTPS URL restrictions");
+
+using (var source = new ProxyHunter.Infrastructure.RemoteTextSource(new FixtureHandler(() => new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.StringContent("example.com:80\nexample.com:80\ninvalid\n") })))
+{
+    var result = await source.FetchAsync("https://source.example/list", ProxyProtocol.Http);
+    if (result.Entries.Count != 1 || result.Duplicates != 1 || result.Invalid != 1) throw new Exception("Remote TXT parsing failed.");
+}
+using (var source = new ProxyHunter.Infrastructure.RemoteTextSource(new FixtureHandler(() => new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.Found))))
+{
+    try { await source.FetchAsync("https://source.example/list", ProxyProtocol.Http); throw new Exception("Redirect accepted."); }
+    catch (System.Net.Http.HttpRequestException) { }
+}
+using (var source = new ProxyHunter.Infrastructure.RemoteTextSource(new FixtureHandler(() => new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.ByteArrayContent(new byte[4 * 1024 * 1024 + 1]) })))
+{
+    try { await source.FetchAsync("https://source.example/list", ProxyProtocol.Http); throw new Exception("Oversized response accepted."); }
+    catch (InvalidDataException) { }
+}
+using (var source = new ProxyHunter.Infrastructure.RemoteTextSource(new FixtureHandler(() => new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.StringContent("not a list") })))
+{
+    try { await source.FetchAsync("https://source.example/list", ProxyProtocol.Http); throw new Exception("Invalid response accepted."); }
+    catch (InvalidDataException) { }
+}
+Console.WriteLine("PASS: remote TXT parsing, redirect rejection, size and empty-list checks (fixture handler)");
+
+sealed class FixtureHandler(Func<System.Net.Http.HttpResponseMessage> response) : System.Net.Http.HttpMessageHandler
+{
+    protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken)
+        => Task.FromResult(response());
+}

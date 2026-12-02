@@ -14,6 +14,11 @@
       <Button x:Name="RefreshSourceButton" Content="Обновить" Click="RefreshSource_Click" IsEnabled="False" Padding="8,4" Margin="6,0,0,0" />
       <Button x:Name="DeleteSourceButton" Content="Удалить из списка" Click="DeleteSource_Click" IsEnabled="False" Padding="8,4" Margin="6,0,0,0" />
     </StackPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <TextBlock DockPanel.Dock="Left" Text="HTTPS TXT URL:" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <Button x:Name="RemoteImportButton" DockPanel.Dock="Right" Content="Загрузить" Click="RemoteImport_Click" IsEnabled="False" Padding="8,4" Margin="8,0,0,0" />
+      <TextBox x:Name="RemoteUrl" ToolTip="Только HTTPS, без переадресации; адрес не сохраняется" />
+    </DockPanel>
     <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="0,8,0,0" Text="Открытие каталога…" />
     <DataGrid x:Name="Entries" IsReadOnly="True" AutoGenerateColumns="False" EnableRowVirtualization="True" EnableColumnVirtualization="True" CanUserAddRows="False"><DataGrid.Columns><DataGridTextColumn Header="Протокол" Binding="{Binding Protocol}"/><DataGridTextColumn Header="Адрес" Binding="{Binding Address}" Width="*"/></DataGrid.Columns></DataGrid>
   </DockPanel>

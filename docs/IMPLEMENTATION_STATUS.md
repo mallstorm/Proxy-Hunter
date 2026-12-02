@@ -5,7 +5,7 @@ Repository was empty (GitHub confirmed), with no base SHA. This is 0.1.0 develop
 | Acceptance | Status | Current situation / next step |
 |---|---|---|
 | A01 | BLOCKED | Partial source builds in Release on Linux; no CI or full application. |
-| A02 | FAIL | TXT import and SQLite persistence exist; a local TXT source list can be saved and manually refreshed. No network sources or scanner. |
+| A02 | FAIL | TXT import and SQLite persistence exist; a local TXT source list can be saved and manually refreshed. One-shot HTTPS TXT import exists; no persistent network source manager or scanner. |
 | A03 | FAIL | URI syntax only; implement protocol handshakes and controlled integration fixtures. |
 | A04–A05 | FAIL | No validation or target manager. |
 | A06–A07 | FAIL | No history, rating, geolocation or source registry. |
@@ -34,3 +34,9 @@ Linux: `dotnet restore ProxyHunter.sln --locked-mode`, `dotnet build ProxyHunter
 Branch `feature/proxy-hunter-v1`, base `7cc61701b288ead57c1fc1284402b450c77bd5f6`, version 0.1.0. Added local TXT source persistence and manual refresh/removal in WPF; removal does not delete source files or imported endpoints. Schema v2 adds the local_sources table; an existing v1 database is backed up using the SQLite backup API before transactional migration. Maximum 1,000 saved sources; no automatic refresh or network requests. The storage API supports editing and enabled state but UI does not yet expose those controls. Remote registries, network source policy, statistics, quarantine, backoff and endpoint-source associations remain unimplemented. Backups accumulate and currently require manual management.
 
 Linux x64 / .NET SDK 10.0.404: locked restore, Release build (0 warnings/errors), and smoke tests PASS, including v1 migration, backup version, source create/update/delete, parser and 100,000-row catalog test. Windows execution and performance NOT RUN. Next: implement safe remote source loading with redirect and DNS protections, source bookkeeping and bounded ingestion, followed by controlled protocol fixtures and scanner. No runnable release is claimed.
+
+## One-shot HTTPS TXT import
+
+Version 0.1.0; branch `feature/proxy-hunter-v1`; base SHA `7ea95a92c0f9b510c91bda54993a8be5e7b83814`. Added one-shot HTTPS TXT import in the WPF window. Only port 443, no URI credentials, fragments, redirects, system proxy, or automatic refresh. DNS is resolved once per connection, non-public IPv4 answers cause refusal, checked public IPv4 is used for the socket, and standard TLS validation applies to the hostname. IPv6-only sources are not supported. Response cap is 4 MiB and 20,000 unique endpoints, total deadline 30 seconds, empty or invalid lists fail. Imported endpoints remain unverified. URL is not saved as a registry entry.
+
+Linux .NET 10.0.404: Release build and smoke tests pass, including address policy, URL restrictions and mocked HTTP response handling (redirect, empty list, size and parsing). Real HTTPS/DNS connection, TLS failure, DNS rebinding, cancellation during body transfer, and Windows UI are NOT RUN; fixture handlers do not exercise socket/TLS policy. Automatic source refresh, persistent remote registry, ETag, source health/quarantine, streaming database batches, scanner and protocol validation remain unimplemented. Next: add controlled TLS/DNS integration tests, persistent remote source state and bounded ingestion before scanner work.

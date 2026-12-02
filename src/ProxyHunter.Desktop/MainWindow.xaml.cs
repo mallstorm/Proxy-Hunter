@@ -1,4 +1,6 @@
 using System.IO;
+using System.Net.Http;
+using System.Text;
 using System.Windows;
 using Microsoft.Win32;
 using ProxyHunter.Core;
@@ -22,7 +24,7 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(path);
             _catalog = new EndpointCatalog(Path.Combine(path, "catalog.db"));
             await Task.Run(() => _catalog.InitializeAsync());
-            ImportButton.IsEnabled = true; FirstButton.IsEnabled = true; AddSourceButton.IsEnabled = true;
+            ImportButton.IsEnabled = true; FirstButton.IsEnabled = true; AddSourceButton.IsEnabled = true; RemoteImportButton.IsEnabled = true;
             await ReloadSourcesAsync();
             await ShowPageAsync(0);
         }
@@ -45,6 +47,22 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or SqliteException)
         { MessageBox.Show(this, ex.Message, "Ошибка импорта", MessageBoxButton.OK, MessageBoxImage.Warning); }
         finally { ImportButton.IsEnabled = true; FirstButton.IsEnabled = true; }
+    }
+    private async void RemoteImport_Click(object sender, RoutedEventArgs e)
+    {
+        if (_catalog is null) return;
+        RemoteImportButton.IsEnabled = false; ImportButton.IsEnabled = false; AddSourceButton.IsEnabled = false;
+        try
+        {
+            using var source = new RemoteTextSource();
+            var result = await source.FetchAsync(RemoteUrl.Text, (ProxyProtocol)ProtocolHint.SelectedIndex);
+            var (inserted, existing) = await Task.Run(() => _catalog.UpsertAsync(result.Entries));
+            await ShowPageAsync(0);
+            Status.Text = $"Добавлено: {inserted}; уже в каталоге: {existing}; дубликатов: {result.Duplicates}; пропущено: {result.Invalid}. Адреса не проверены.";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or ArgumentException or IOException or InvalidDataException or DecoderFallbackException or TaskCanceledException or SqliteException)
+        { MessageBox.Show(this, ex.Message, "Ошибка загрузки", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        finally { RemoteImportButton.IsEnabled = true; ImportButton.IsEnabled = true; AddSourceButton.IsEnabled = true; }
     }
     private async Task ReloadSourcesAsync()
     {

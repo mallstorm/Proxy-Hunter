@@ -13,3 +13,7 @@ Actual results: Release solution build PASS, 0 warnings and 0 errors; parser smo
 ## Local source registry — Linux x64
 
 Locked restore and Release build PASS (0 warnings/errors). Smoke PASS: local source create/read/update/delete, migration of a v1 catalog retaining its endpoint, and pre-migration SQLite backup with v1 schema. Existing parser and 100,000-row catalog checks also passed. No Windows WPF runtime or remote/network source tests were performed.
+
+## One-shot HTTPS TXT import — Linux x64
+
+Release build PASS, 0 warnings/errors. Smoke tests PASS: 15 IPv4/IPv6 address-policy cases, four rejected URL shapes, fixture HTTP responses for TXT parsing/deduplication, redirect, oversize and invalid body. Fixture responses use an injected handler and do not verify actual DNS, TCP or TLS. Live HTTPS, DNS rebinding, redirects across real connections, cancellation during body transfer, Windows WPF and performance are NOT RUN.
